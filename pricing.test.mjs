@@ -1,0 +1,10 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {quote} from './pricing.mjs';
+const cut=(width,length,qty=1)=>({product:'mirror',mode:'cut',width,length,qty});
+test('example',()=>assert.equal(quote([cut(800,1000,2)]).total,4640));
+test('minimum across multiple cuts',()=>assert.equal(quote([cut(500,500),cut(500,500)]).total,2900));
+test('exact square metre',()=>assert.equal(quote([cut(1000,1000)]).total,2900));
+test('maximum',()=>assert.equal(quote([cut(1524,30000)]).total,132588));
+test('invalid limits',()=>{for(const i of [cut(1525,1000),cut(1000,30001),cut(0,1000),cut(500,500,1.5)])assert.throws(()=>quote([i]));});
+test('mixed basket',()=>assert.equal(quote([cut(500,500),{product:'mirror',mode:'roll',width:1220,qty:2},{product:'kit',mode:'standard',qty:1}]).total,12600));
+test('client price ignored',()=>assert.equal(quote([{...cut(800,1000,2),amount:1,rate:1}]).total,4640));
+test('tiny cuts keep detail',()=>assert.equal(quote([cut(1,1)]).lines[0].amount,1));

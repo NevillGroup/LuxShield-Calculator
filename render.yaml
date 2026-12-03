@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: luxshield-calculator
+    runtime: node
+    buildCommand: npm test
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: SHIPPING_PENCE
+        value: "950"
+      - key: PUBLIC_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
