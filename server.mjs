@@ -4,7 +4,7 @@ import {quote} from './pricing.mjs';
 const port=Number(process.env.PORT||3000);
 const base=process.env.PUBLIC_URL||'http://localhost:'+port;
 const shipping=process.env.SHIPPING_PENCE??"950";
-const key=process.env.STRIPE_SECRET_KEY;
+const key=process.env.STRIPE_SECRET_KEY?.trim();
 const rate=new Map();
 const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/luxshield-logo.webp':'luxshield-logo.webp'};
 const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; img-src 'self' https://images.squarespace-cdn.com; style-src 'self'; script-src 'self'; frame-ancestors https://luxshield.co.uk https://www.luxshield.co.uk; base-uri 'none'; form-action 'self'"};
@@ -58,32 +58,17 @@ const server=http.createServer(async(req,res)=>{
    const pre='line_items['+n+']';params.set(pre+'[quantity]','1');params.set(pre+'[price_data][currency]','gbp');params.set(pre+'[price_data][unit_amount]',String(l.amount));params.set(pre+'[price_data][product_data][name]',l.name);params.set(pre+'[price_data][product_data][description]',l.description);
   });
   const upstream=await fetch('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(15000)});
-  
-const data = await upstream.json();
-
-if (!upstream.ok || !data.url) {
-  const message = String(data.error?.message || 'Unknown error')
-    .replace(/\b(?:sk|pk|rk|mk)_[A-Za-z0-9_-]+/g, '[REDACTED]');
-
-  console.error('Stripe checkout error', {
-    status: upstream.status,
-    type: data.error?.type,
-    code: data.error?.code,
-    message: message,
-    requestId: upstream.headers.get('request-id')
-  });
-
-  return json(res, 502, {
-    error: 'Unable to start payment. Please try again.'
-  });
-}
-if(!upstream.ok||!data.url){console.error('Stripe checkout error', {
-  status: upstream.status,
-  type: data.error?.type,
-  code: data.error?.code,
-  param: data.error?.param,
-  requestId: upstream.headers.get('request-id')
-}););return json(res,502,{error:'Unable to start payment. Please try again.'});}
+  const data=await upstream.json();
+  if(!upstream.ok||!data.url){
+   const raw=String(data.error?.message||'No Stripe error message returned');
+   // Never print an API credential, including a masked key.
+   const safe=raw.split(key).join('[REDACTED]').replace(/\b(?:sk|rk|pk|mk)_[^\s,;]+/gi,'[REDACTED]').slice(0,350);
+   console.error('Stripe checkout error',JSON.stringify({
+    status:upstream.status,type:data.error?.type||null,code:data.error?.code||null,
+    param:data.error?.param||null,message:safe,requestId:upstream.headers.get('request-id')
+   }));
+   return json(res,502,{error:'Unable to start payment. Please try again.'});
+  }
   return json(res,200,{url:data.url});
  }catch(e){return json(res,400,{error:e instanceof SyntaxError?'Invalid basket':e.message==='fetch failed'?'Payment unavailable':String(e.message).slice(0,180)});}
 });
