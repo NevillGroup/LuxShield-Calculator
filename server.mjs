@@ -58,7 +58,13 @@ const server=http.createServer(async(req,res)=>{
    const pre='line_items['+n+']';params.set(pre+'[quantity]','1');params.set(pre+'[price_data][currency]','gbp');params.set(pre+'[price_data][unit_amount]',String(l.amount));params.set(pre+'[price_data][product_data][name]',l.name);params.set(pre+'[price_data][product_data][description]',l.description);
   });
   const upstream=await fetch('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(15000)});
-  const data=await upstream.json();if(!upstream.ok||!data.url){console.error('Stripe checkout error',data.error?.code);return json(res,502,{error:'Unable to start payment. Please try again.'});}
+  const data=await upstream.json();if(!upstream.ok||!data.url){console.error('Stripe checkout error', {
+  status: upstream.status,
+  type: data.error?.type,
+  code: data.error?.code,
+  param: data.error?.param,
+  requestId: upstream.headers.get('request-id')
+}););return json(res,502,{error:'Unable to start payment. Please try again.'});}
   return json(res,200,{url:data.url});
  }catch(e){return json(res,400,{error:e instanceof SyntaxError?'Invalid basket':e.message==='fetch failed'?'Payment unavailable':String(e.message).slice(0,180)});}
 });
