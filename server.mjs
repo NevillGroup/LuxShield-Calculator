@@ -6,8 +6,8 @@ const base=process.env.PUBLIC_URL||'http://localhost:'+port;
 const shipping=process.env.SHIPPING_PENCE??"950";
 const key=process.env.STRIPE_SECRET_KEY;
 const rate=new Map();
-const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
-const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors https://luxshield.co.uk https://www.luxshield.co.uk; base-uri 'none'; form-action 'self'"};
+const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/luxshield-logo.webp':'luxshield-logo.webp'};
+const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; img-src 'self' https://images.squarespace-cdn.com; style-src 'self'; script-src 'self'; frame-ancestors https://luxshield.co.uk https://www.luxshield.co.uk; base-uri 'none'; form-action 'self'"};
 function json(res,status,data){res.writeHead(status,{...headers,'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 async function body(req){let size=0, chunks=[];for await(const chunk of req){size+=chunk.length;if(size>20000)throw Error('Basket too large.');chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks));}
 const server=http.createServer(async(req,res)=>{
@@ -16,7 +16,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&path==='/health'){return json(res,200,{ok:true});}
   if(req.method==='GET'&&files[path]){
    const file=files[path],data=await readFile(new URL('./public/'+file,import.meta.url));
-   res.writeHead(200,{...headers,'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8'});return res.end(data);
+   res.writeHead(200,{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8'});return res.end(data);
   }
   if(req.method==='GET'&&path==='/pricing.mjs'){res.writeHead(200,{...headers,'Content-Type':'text/javascript'});return res.end(await readFile(new URL('./pricing.mjs',import.meta.url)));}
   if(req.method==='GET'&&path==='/success'){
@@ -38,44 +38,22 @@ const server=http.createServer(async(req,res)=>{
   if(r.count>15)return json(res,429,{error:'Please wait a minute.'});
   const {items}=await body(req);const q=quote(items);
   const params=new URLSearchParams({mode:'payment',success_url:base+'/success?session_id={CHECKOUT_SESSION_ID}',cancel_url:base+'/', 'shipping_address_collection[allowed_countries][0]':'GB','shipping_options[0][shipping_rate_data][type]':'fixed_amount','shipping_options[0][shipping_rate_data][fixed_amount][amount]':shipping,'shipping_options[0][shipping_rate_data][fixed_amount][currency]':'gbp','shipping_options[0][shipping_rate_data][display_name]':'UK delivery'});
-  
-  const fulfilment = q.lines.map((line, n) =>
-    `${n + 1}. ${line.name}: ${line.description} | GBP ${(line.amount / 100).toFixed(2)}`
-  );
-
-  const groups = [];
-
-  for (const line of fulfilment) {
-    const last = groups.length - 1;
-
-    if (last >= 0 && groups[last].length + 1 + line.length <= 500) {
-      groups[last] += '\n' + line;
-    } else {
-      groups.push(line);
-    }
+  // Save a full fulfilment list on both the Checkout Session and PaymentIntent.
+  // Each key is <40 characters, each value <500; no customer/card data included.
+  const fulfilment=q.lines.map((line,n)=>`${n+1}. ${line.name}: ${line.description} | GBP ${(line.amount/100).toFixed(2)}`);
+  const groups=[];
+  for(const line of fulfilment){
+   const last=groups.length-1;
+   if(last>=0&&groups[last].length+1+line.length<=500)groups[last]+='\n'+line;
+   else groups.push(line);
   }
-
-  const metadata = {
-    source: 'LuxShield calculator',
-    shipping_gbp: (Number(shipping) / 100).toFixed(2),
-    material_subtotal_gbp: (q.total / 100).toFixed(2)
-  };
-
-  groups.forEach((group, n) => {
-    metadata['fulfilment_' + String(n + 1).padStart(2, '0')] = group;
-  });
-
-  for (const [name, value] of Object.entries(metadata)) {
-    params.set('metadata[' + name + ']', value);
-    params.set('payment_intent_data[metadata][' + name + ']', value);
+  const metadata={source:'LuxShield calculator',shipping_gbp:(Number(shipping)/100).toFixed(2),material_subtotal_gbp:(q.total/100).toFixed(2)};
+  groups.forEach((group,n)=>metadata['fulfilment_'+String(n+1).padStart(2,'0')]=group);
+  for(const [name,value] of Object.entries(metadata)){
+   params.set('metadata['+name+']',value);
+   params.set('payment_intent_data[metadata]['+name+']',value);
   }
-
-  params.set(
-    'payment_intent_data[description]',
-    'LuxShield order - see fulfilment metadata'
-  );
-
-
+  params.set('payment_intent_data[description]','LuxShield order – '+items.length+' basket line(s); see fulfilment metadata');
   q.lines.filter(l=>l.amount>0).forEach((l,n)=>{
    const pre='line_items['+n+']';params.set(pre+'[quantity]','1');params.set(pre+'[price_data][currency]','gbp');params.set(pre+'[price_data][unit_amount]',String(l.amount));params.set(pre+'[price_data][product_data][name]',l.name);params.set(pre+'[price_data][product_data][description]',l.description);
   });

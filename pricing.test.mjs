@@ -8,3 +8,9 @@ test('invalid limits',()=>{for(const i of [cut(1525,1000),cut(1000,30001),cut(0,
 test('mixed basket',()=>assert.equal(quote([cut(500,500),{product:'mirror',mode:'roll',width:1220,qty:2},{product:'kit',mode:'standard',qty:1}]).total,12600));
 test('client price ignored',()=>assert.equal(quote([{...cut(800,1000,2),amount:1,rate:1}]).total,4640));
 test('tiny cuts keep detail',()=>assert.equal(quote([cut(1,1)]).lines[0].amount,1));
+test('all new film rates',()=>{for(const [product,rate] of [['frosted',2049],['safety',2459],['reeded',5327]])assert.equal(quote([{...cut(1000,1000),product}]).total,rate);});
+test('new product minimum',()=>assert.equal(quote([{...cut(500,500),product:'reeded'}]).total,5327));
+test('mixed product minimum weighted',()=>assert.equal(quote([{...cut(500,500),product:'frosted'},{...cut(500,500),product:'reeded'}]).total,3688));
+test('mixed product above minimum',()=>assert.equal(quote([{...cut(1000,1000),product:'frosted'},{...cut(1000,1000),product:'reeded'}]).total,7376));
+test('derived roll rate',()=>assert.equal(quote([{product:'reeded',mode:'roll',width:1524,qty:2}]).total,16236));
+test('all film dimension limits',()=>{for(const product of ['frosted','safety','reeded'])assert.throws(()=>quote([{...cut(1525,1000),product}]));});
